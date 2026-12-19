@@ -52,6 +52,79 @@ export function isSafeHttpUri(raw: unknown): raw is string {
 }
 
 /**
+ * Returns true when a URL points to an external Google Maps page so UI actions keep
+ * navigation inside the default in-app map instead of redirecting away.
+ */
+export function isGoogleMapsExternalUrl(raw: unknown): boolean {
+  if (!isSafeHttpUri(raw)) return false;
+  try {
+    const u = new URL(raw.trim());
+    const host = u.hostname.toLowerCase();
+    const path = u.pathname.toLowerCase();
+    if (host === 'maps.google.com' || host.startsWith('maps.google.')) return true;
+    if (host === 'maps.app.goo.gl') return true;
+    if (host === 'goo.gl' && path.startsWith('/maps')) return true;
+    if (
+      (host === 'www.google.com' ||
+        host === 'google.com' ||
+        host.endsWith('.google.com') ||
+        host.endsWith('.google.co.in')) &&
+      path.startsWith('/maps')
+    ) {
+      return true;
+    }
+    return false;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Extracts coordinates from common map pin URLs (OSM `mlat`/`mlon`, `#map=`, `@lat,lng`, `q=lat,lng`)
+ * so source chips can focus the default in-app map without leaving the app.
+ */
+export function extractLatLngFromMapUrl(raw: unknown): LatLng | null {
+  if (!isSafeHttpUri(raw)) return null;
+  try {
+    const u = new URL(raw.trim());
+    const valid = (lat: number, lng: number) =>
+      Number.isFinite(lat) && Number.isFinite(lng) && lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180;
+
+    const mlat = u.searchParams.get('mlat');
+    const mlon = u.searchParams.get('mlon');
+    if (mlat && mlon) {
+      const lat = Number(mlat);
+      const lng = Number(mlon);
+      if (valid(lat, lng)) return { lat, lng };
+    }
+    const q = u.searchParams.get('q') ?? u.searchParams.get('query') ?? u.searchParams.get('viewpoint');
+    if (q) {
+      const m = q.match(/^\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)/);
+      if (m) {
+        const lat = Number(m[1]);
+        const lng = Number(m[2]);
+        if (valid(lat, lng)) return { lat, lng };
+      }
+    }
+    const hashMatch = u.hash.match(/#map=\d+\/(-?\d+(?:\.\d+)?)\/(-?\d+(?:\.\d+)?)/);
+    if (hashMatch) {
+      const lat = Number(hashMatch[1]);
+      const lng = Number(hashMatch[2]);
+      if (valid(lat, lng)) return { lat, lng };
+    }
+    const atMatch = u.pathname.match(/@(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/);
+    if (atMatch) {
+      const lat = Number(atMatch[1]);
+      const lng = Number(atMatch[2]);
+      if (valid(lat, lng)) return { lat, lng };
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Computes initial compass bearing in degrees [0, 360) from point A to point B.
  * Used to orient Google Street View panoramas along the pedestrian's walking direction.
  */

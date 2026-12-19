@@ -9,7 +9,6 @@ import {
   Clock,
   Copy,
   Database,
-  ExternalLink,
   Eye,
   Home,
   Loader2,
@@ -24,9 +23,10 @@ import {
 } from 'lucide-react';
 import { haversineMetres } from '../domain/commuterRouting';
 import { encodeDigipin } from '../domain/digipin';
-import { isSafeHttpUri } from '../domain/liveWalkGuidance';
+import { extractLatLngFromMapUrl } from '../domain/liveWalkGuidance';
 import { buildPlaceShareUrl } from '../domain/shareLinks';
 import type { LatLng } from '../domain/types';
+import { formatLocalizedDuration } from '../i18n/routeLocalization';
 import { t, type Lang } from '../i18n/translations';
 import { copyTextWithFallback } from '../lib/clipboard';
 import {
@@ -56,6 +56,7 @@ interface PlaceDetailsCardProps {
   onRemoveSavedPlace: (id: string) => Promise<void> | void;
   onAskPlace?: (ctx: { name: string; address?: string; position: LatLng }) => void;
   onOpenStreetView?: (target: StreetViewTarget) => void;
+  onFocusOnMap?: (target: { name: string; position: LatLng }) => void;
 }
 
 function formatCategoryLabel(category: UnifiedPlaceResult['category'], lang: Lang): string {
@@ -88,6 +89,7 @@ export const PlaceDetailsCard: React.FC<PlaceDetailsCardProps> = ({
   onRemoveSavedPlace,
   onAskPlace,
   onOpenStreetView,
+  onFocusOnMap,
 }) => {
   const [shareStatus, setShareStatus] = useState<'idle' | 'copied' | 'error'>('idle');
   const [sharedUrl, setSharedUrl] = useState<string | null>(null);
@@ -347,7 +349,7 @@ export const PlaceDetailsCard: React.FC<PlaceDetailsCardProps> = ({
               </span>
               <span>·</span>
               <span className="tabular-nums">
-                {walkMin} min walk ({distText})
+                {formatLocalizedDuration(lang, walkMin)} walk ({distText})
               </span>
             </div>
             {place.openHours && (
@@ -392,18 +394,32 @@ export const PlaceDetailsCard: React.FC<PlaceDetailsCardProps> = ({
                 <p>{liveStatus.statusSummary}</p>
                 {liveStatus.places.length > 0 && (
                   <div className="flex flex-wrap gap-1.5 pt-0.5">
-                    {liveStatus.places.slice(0, 3).map((src, idx) => (
-                      <a
-                        key={`${src.uri}-${idx}`}
-                        href={src.uri}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#007B83] dark:text-[#8CE0E5] hover:underline"
-                      >
-                        <span>{src.title}</span>
-                        <ExternalLink className="w-3 h-3" />
-                      </a>
-                    ))}
+                    {liveStatus.places.slice(0, 3).map((src, idx) => {
+                      const coords = extractLatLngFromMapUrl(src.uri);
+                      return onFocusOnMap ? (
+                        <button
+                          key={`${src.uri}-${idx}`}
+                          type="button"
+                          onClick={() =>
+                            onFocusOnMap({
+                              name: src.title,
+                              position: coords ?? { lat: place.lat, lng: place.lng },
+                            })
+                          }
+                          className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#007B83] dark:text-[#8CE0E5] hover:underline"
+                        >
+                          <MapPin className="w-3 h-3 shrink-0" />
+                          <span>{src.title}</span>
+                        </button>
+                      ) : (
+                        <span
+                          key={`${src.uri}-${idx}`}
+                          className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#007B83] dark:text-[#8CE0E5]"
+                        >
+                          <span>{src.title}</span>
+                        </span>
+                      );
+                    })}
                   </div>
                 )}
                 {liveStatus.groundingNotice && (
@@ -668,16 +684,20 @@ export const PlaceDetailsCard: React.FC<PlaceDetailsCardProps> = ({
                   return digipin ? ` · DIGIPIN ${digipin}` : '';
                 })()}
               </div>
-              {isSafeHttpUri(place.googleMapsUri) && (
-                <a
-                  href={place.googleMapsUri}
-                  target="_blank"
-                  rel="noopener noreferrer"
+              {onFocusOnMap && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    onFocusOnMap({
+                      name: place.name,
+                      position: { lat: place.lat, lng: place.lng },
+                    })
+                  }
                   className="inline-flex items-center gap-1 pt-1 font-semibold text-[#007B83] dark:text-[#56C8D0] hover:underline"
                 >
-                  <span>Open in Maps</span>
-                  <ExternalLink className="w-3 h-3" />
-                </a>
+                  <MapPin className="w-3 h-3" />
+                  <span>Focus on Default Map</span>
+                </button>
               )}
               {pathwayInfo && (
                 <div className="pt-1 text-[11px] text-[#5E6368] dark:text-[#9AA0A6]">

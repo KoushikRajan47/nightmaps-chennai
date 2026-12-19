@@ -13,6 +13,7 @@ import {
   Utensils,
   X,
 } from 'lucide-react';
+import { formatLocalizedDuration } from '../i18n/routeLocalization';
 import { t, type Lang } from '../i18n/translations';
 import type { NearbyExplorerCategory, UnifiedPlaceResult } from '../lib/commuterApi';
 
@@ -142,7 +143,7 @@ export const NearbyPlacesDrawer: React.FC<NearbyPlacesDrawerProps> = ({
                 <div className="flex flex-wrap items-center gap-2 text-[11.5px] text-[#5E6368] dark:text-[#9AA0A6]">
                   {place.walkMinutes != null && (
                     <span className="font-semibold text-[#007B83] dark:text-[#56C8D0] tabular-nums">
-                      {place.walkMinutes} min · {formatDist(place.distanceMetres)}
+                      {formatLocalizedDuration(lang, place.walkMinutes)} · {formatDist(place.distanceMetres)}
                     </span>
                   )}
                   {place.openHours && (

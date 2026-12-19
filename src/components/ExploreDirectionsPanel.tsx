@@ -100,6 +100,7 @@ interface ExploreDirectionsPanelProps {
   googleMapsActive?: boolean;
   onOpenAskMaps?: () => void;
   onOpenStreetView?: (target: StreetViewTarget) => void;
+  onFocusOnMap?: (target: { name: string; position: LatLng }) => void;
 }
 
 function formatDist(metres: string): string {
@@ -145,6 +146,7 @@ export const ExploreDirectionsPanel: React.FC<ExploreDirectionsPanelProps> = ({
   googleMapsActive = false,
   onOpenAskMaps,
   onOpenStreetView,
+  onFocusOnMap,
 }) => {
   const [activeField, setActiveField] = useState<'origin' | 'destination' | null>(null);
   const [categoryFilter, setCategoryFilter] = useState<SearchCategoryFilter>('all');
@@ -881,6 +883,7 @@ export const ExploreDirectionsPanel: React.FC<ExploreDirectionsPanelProps> = ({
                           route.geometry[Math.floor(route.geometry.length / 2)] ??
                           destination.position
                         }
+                        onFocusOnMap={onFocusOnMap}
                       />
 
                       {/* Turn-by-Turn Walking Steps Disclosure */}

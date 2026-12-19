@@ -12,10 +12,10 @@ import type {
 import type { LatLng } from '../domain/types';
 import { auth } from './firebase';
 
-async function getPaidApiHeaders(): Promise<Record<string, string>> {
+async function getPaidApiHeaders(forceRefresh = false): Promise<Record<string, string>> {
   const headers: Record<string, string> = { 'Content-Type': 'application/json' };
   try {
-    const token = await auth.currentUser?.getIdToken();
+    const token = await auth.currentUser?.getIdToken(forceRefresh);
     if (token) {
       headers.Authorization = `Bearer ${token}`;
     }
@@ -23,6 +23,24 @@ async function getPaidApiHeaders(): Promise<Record<string, string>> {
     // Allow server to return 401 when auth is required
   }
   return headers;
+}
+
+async function fetchPaidApi(url: string, body: unknown): Promise<Response> {
+  const serialized = JSON.stringify(body);
+  let res = await fetch(url, {
+    method: 'POST',
+    headers: await getPaidApiHeaders(false),
+    body: serialized,
+  });
+  // Retry once with a force-refreshed Firebase ID token if a signed-in user hits 401
+  if (res.status === 401 && auth.currentUser) {
+    res = await fetch(url, {
+      method: 'POST',
+      headers: await getPaidApiHeaders(true),
+      body: serialized,
+    });
+  }
+  return res;
 }
 
 export type NearbyExplorerCategory =
@@ -481,14 +499,16 @@ export const commuterApi = {
     lang: 'en' | 'ta';
     placeContext?: { name: string; address?: string };
   }): Promise<AskMapsResult> {
-    const res = await fetch('/api/v1/ask-maps', {
-      method: 'POST',
-      headers: await getPaidApiHeaders(),
-      body: JSON.stringify(input),
-    });
+    const res = await fetchPaidApi('/api/v1/ask-maps', input);
     if (!res.ok) {
-      const errData = (await res.json().catch(() => ({}))) as { message?: string };
-      throw new Error(errData.message || 'Ask Maps is temporarily unavailable.');
+      const errData = (await res.json().catch(() => ({}))) as { message?: string; code?: string };
+      const err = new Error(errData.message || 'Ask Maps is temporarily unavailable.') as Error & {
+        status?: number;
+        code?: string;
+      };
+      err.status = res.status;
+      err.code = errData.code;
+      throw err;
     }
     return (await res.json()) as AskMapsResult;
   },
@@ -499,14 +519,16 @@ export const commuterApi = {
     position: LatLng;
     lang: 'en' | 'ta';
   }): Promise<LiveOpenStatusResult> {
-    const res = await fetch('/api/v1/maps-grounding/open-status', {
-      method: 'POST',
-      headers: await getPaidApiHeaders(),
-      body: JSON.stringify(input),
-    });
+    const res = await fetchPaidApi('/api/v1/maps-grounding/open-status', input);
     if (!res.ok) {
-      const errData = (await res.json().catch(() => ({}))) as { message?: string };
-      throw new Error(errData.message || 'Unable to verify live open-now status.');
+      const errData = (await res.json().catch(() => ({}))) as { message?: string; code?: string };
+      const err = new Error(errData.message || 'Unable to verify live open-now status.') as Error & {
+        status?: number;
+        code?: string;
+      };
+      err.status = res.status;
+      err.code = errData.code;
+      throw err;
     }
     return (await res.json()) as LiveOpenStatusResult;
   },
@@ -517,14 +539,16 @@ export const commuterApi = {
     midpoint: LatLng;
     lang: 'en' | 'ta';
   }): Promise<CorridorContextResult> {
-    const res = await fetch('/api/v1/maps-grounding/corridor-context', {
-      method: 'POST',
-      headers: await getPaidApiHeaders(),
-      body: JSON.stringify(input),
-    });
+    const res = await fetchPaidApi('/api/v1/maps-grounding/corridor-context', input);
     if (!res.ok) {
-      const errData = (await res.json().catch(() => ({}))) as { message?: string };
-      throw new Error(errData.message || 'Unable to fetch live corridor context.');
+      const errData = (await res.json().catch(() => ({}))) as { message?: string; code?: string };
+      const err = new Error(errData.message || 'Unable to fetch live corridor context.') as Error & {
+        status?: number;
+        code?: string;
+      };
+      err.status = res.status;
+      err.code = errData.code;
+      throw err;
     }
     return (await res.json()) as CorridorContextResult;
   },

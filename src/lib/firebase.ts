@@ -66,6 +66,23 @@ export async function testConnection(): Promise<boolean> {
   return typeof navigator === 'undefined' ? true : navigator.onLine;
 }
 
+export function formatFirebaseAuthError(err: unknown): string {
+  const code = (err as { code?: string })?.code ?? '';
+  if (code === 'auth/unauthorized-domain') {
+    return 'This domain is not authorized for Google Sign-In yet. Add it in Firebase Console → Authentication → Settings → Authorized domains.';
+  }
+  if (code === 'auth/popup-blocked') {
+    return 'Sign-in popup was blocked by your browser. Allow popups for this site and try again.';
+  }
+  if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+    return 'Google Sign-In was cancelled before completion.';
+  }
+  if (code === 'auth/network-request-failed') {
+    return 'Network error during Google Sign-In. Check your connection and try again.';
+  }
+  return formatUserFacingError(err, 'Google Sign-In failed. Please try again.');
+}
+
 export async function signInWithGoogle(): Promise<User> {
   const result = await signInWithPopup(auth, googleProvider);
   return result.user;

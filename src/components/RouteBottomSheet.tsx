@@ -53,6 +53,7 @@ interface RouteBottomSheetProps {
   onStartLiveJourney: (route: CommuterRouteRecommendation) => void;
   onBookRide: () => void;
   onOpenStreetView?: (target: StreetViewTarget) => void;
+  onFocusOnMap?: (target: { name: string; position: { lat: number; lng: number } }) => void;
 }
 
 type SheetLevel = 'collapsed' | 'half' | 'expanded';
@@ -80,6 +81,7 @@ export const RouteBottomSheet: React.FC<RouteBottomSheetProps> = ({
   onStartLiveJourney,
   onBookRide,
   onOpenStreetView,
+  onFocusOnMap,
 }) => {
   const [sheetLevel, setSheetLevel] = useState<SheetLevel>('half');
   const [showSources, setShowSources] = useState(false);
@@ -360,6 +362,7 @@ export const RouteBottomSheet: React.FC<RouteBottomSheetProps> = ({
                         activeRoute.geometry[Math.floor(activeRoute.geometry.length / 2)] ??
                         activeRoute.geometry[0]
                       }
+                      onFocusOnMap={onFocusOnMap}
                     />
                   )}
 

@@ -32,6 +32,7 @@ import {
   updateCloudJourneyPosition,
   type LiveJourneyDoc,
 } from '../lib/firestoreService';
+import { formatLocalizedDuration } from '../i18n/routeLocalization';
 import { t, type Lang } from '../i18n/translations';
 import type { SelectedLocation } from './LocationSearchBar';
 import type { StreetViewTarget } from './StreetViewModal';
@@ -782,7 +783,7 @@ export const JourneysView: React.FC<JourneysViewProps> = ({
                       <span className="text-[11px] font-medium tabular-nums text-[#5E6368] dark:text-[#9AA0A6]">
                         {selectedPickup.id === 'direct-origin-pin'
                           ? '0 m (At your location)'
-                          : `${formatDist(activeDistanceMetres)} · ${activeWalkMinutes} min walk`}
+                          : `${formatDist(activeDistanceMetres)} · ${formatLocalizedDuration(lang, activeWalkMinutes)} walk`}
                       </span>
                     </div>
                     <div className="text-[14px] font-medium text-[#1F1F1F] dark:text-[#E8EAED] flex items-center gap-1.5">
@@ -824,7 +825,7 @@ export const JourneysView: React.FC<JourneysViewProps> = ({
                             {alt.pickup.label}
                           </span>
                           <span className="text-[11px] text-[#5E6368] dark:text-[#9AA0A6] tabular-nums shrink-0">
-                            {formatDist(alt.distanceMetres)} · {alt.walkMinutes} min
+                            {formatDist(alt.distanceMetres)} · {formatLocalizedDuration(lang, alt.walkMinutes)}
                           </span>
                         </button>
                       );

@@ -4,7 +4,6 @@ import {
   ChevronLeft,
   ChevronRight,
   Compass,
-  ExternalLink,
   EyeOff,
   Loader2,
   MapPin,
@@ -27,6 +26,7 @@ interface StreetViewModalProps {
   googleMapsActive: boolean;
   routeSteps?: CommuterRouteStep[];
   onSelectStepIndex?: (index: number) => void;
+  onShowOnAppMap?: (position: LatLng, title: string) => void;
   onClose: () => void;
 }
 
@@ -133,6 +133,7 @@ export const StreetViewModal: React.FC<StreetViewModalProps> = ({
   googleMapsActive,
   routeSteps = [],
   onSelectStepIndex,
+  onShowOnAppMap,
   onClose,
 }) => {
   const [status, setStatus] = useState<'loading' | 'ready' | 'unavailable'>('loading');
@@ -156,7 +157,13 @@ export const StreetViewModal: React.FC<StreetViewModalProps> = ({
   if (!open || !target) return null;
 
   const heading = Number.isFinite(target.heading) ? Math.round(target.heading!) : 0;
-  const externalStreetViewUrl = `https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${target.position.lat.toFixed(6)},${target.position.lng.toFixed(6)}&heading=${heading}`;
+
+  const handleViewOnAppMap = () => {
+    if (onShowOnAppMap) {
+      onShowOnAppMap(target.position, target.title);
+    }
+    onClose();
+  };
 
   const hasStepStepper =
     typeof target.stepIndex === 'number' &&
@@ -196,15 +203,14 @@ export const StreetViewModal: React.FC<StreetViewModalProps> = ({
             )}
           </div>
           <div className="flex items-center gap-1.5 shrink-0">
-            <a
-              href={externalStreetViewUrl}
-              target="_blank"
-              rel="noopener noreferrer"
+            <button
+              type="button"
+              onClick={handleViewOnAppMap}
               className="h-8 px-3 rounded-full bg-[#F2F5F7] hover:bg-[#E3E8EC] dark:bg-[#2D2F31] dark:hover:bg-[#3C4043] text-[11.5px] font-semibold text-[#004F54] dark:text-[#8CE0E5] inline-flex items-center gap-1 transition-colors"
             >
-              <span>Open Map</span>
-              <ExternalLink className="w-3 h-3" aria-hidden="true" />
-            </a>
+              <MapPin className="w-3 h-3" aria-hidden="true" />
+              <span>View on Map</span>
+            </button>
             <button
               type="button"
               onClick={onClose}
@@ -254,16 +260,14 @@ export const StreetViewModal: React.FC<StreetViewModalProps> = ({
                 </p>
               </div>
               <div className="flex flex-wrap items-center justify-center gap-2">
-                <a
-                  href={externalStreetViewUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
+                <button
+                  type="button"
+                  onClick={handleViewOnAppMap}
                   className="h-9 px-4 rounded-full bg-[#007B83] hover:bg-[#00636A] text-white text-xs font-semibold inline-flex items-center gap-1.5"
                 >
                   <MapPin className="w-3.5 h-3.5" />
-                  Open in Maps
-                  <ExternalLink className="w-3.5 h-3.5" />
-                </a>
+                  View on Nightmaps
+                </button>
               </div>
             </div>
           )}

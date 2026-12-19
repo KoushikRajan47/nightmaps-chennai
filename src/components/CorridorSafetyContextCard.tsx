@@ -2,12 +2,12 @@ import React, { useEffect, useState } from 'react';
 import {
   ChevronDown,
   ChevronUp,
-  ExternalLink,
   Loader2,
   MapPin,
   RefreshCw,
   Sparkles,
 } from 'lucide-react';
+import { extractLatLngFromMapUrl } from '../domain/liveWalkGuidance';
 import type { LatLng } from '../domain/types';
 import type { Lang } from '../i18n/translations';
 import { commuterApi, type CorridorContextResult } from '../lib/commuterApi';
@@ -18,6 +18,7 @@ interface CorridorSafetyContextCardProps {
   originLabel: string;
   destinationLabel: string;
   midpoint: LatLng;
+  onFocusOnMap?: (target: { name: string; position: LatLng }) => void;
 }
 
 /**
@@ -29,6 +30,7 @@ export const CorridorSafetyContextCard: React.FC<CorridorSafetyContextCardProps>
   originLabel,
   destinationLabel,
   midpoint,
+  onFocusOnMap,
 }) => {
   const [expanded, setExpanded] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -137,18 +139,32 @@ export const CorridorSafetyContextCard: React.FC<CorridorSafetyContextCardProps>
                     Referenced Nearby Places
                   </div>
                   <div className="flex flex-wrap gap-1.5">
-                    {context.places.slice(0, 6).map((p, idx) => (
-                      <a
-                        key={`${p.uri}-${idx}`}
-                        href={p.uri}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white dark:bg-[#1F2022] border border-[#DDE5E8] dark:border-[#5F6368] hover:border-[#007B83] text-[11px] font-medium text-[#004F54] dark:text-[#8CE0E5] transition-colors"
-                      >
-                        <span className="truncate max-w-[160px]">{p.title}</span>
-                        <ExternalLink className="w-3 h-3 shrink-0" aria-hidden="true" />
-                      </a>
-                    ))}
+                    {context.places.slice(0, 6).map((p, idx) => {
+                      const coords = extractLatLngFromMapUrl(p.uri);
+                      return onFocusOnMap ? (
+                        <button
+                          key={`${p.uri}-${idx}`}
+                          type="button"
+                          onClick={() =>
+                            onFocusOnMap({
+                              name: p.title,
+                              position: coords ?? midpoint,
+                            })
+                          }
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white dark:bg-[#1F2022] border border-[#DDE5E8] dark:border-[#5F6368] hover:border-[#007B83] text-[11px] font-medium text-[#004F54] dark:text-[#8CE0E5] transition-colors"
+                        >
+                          <MapPin className="w-3 h-3 shrink-0" aria-hidden="true" />
+                          <span className="truncate max-w-[160px]">{p.title}</span>
+                        </button>
+                      ) : (
+                        <span
+                          key={`${p.uri}-${idx}`}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white dark:bg-[#1F2022] border border-[#DDE5E8] dark:border-[#5F6368] text-[11px] font-medium text-[#004F54] dark:text-[#8CE0E5]"
+                        >
+                          <span className="truncate max-w-[160px]">{p.title}</span>
+                        </span>
+                      );
+                    })}
                   </div>
                 </div>
               )}

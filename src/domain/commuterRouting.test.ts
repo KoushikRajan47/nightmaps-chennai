@@ -448,6 +448,14 @@ test('whyRecommended aligns 24h and pharmacy support totals and routeLocalizatio
   assert.equal(getLocalizedRouteChoiceShortLabel('ta', 'better_lit', false), 'விளக்கு வழி');
   assert.equal(getLocalizedRouteChoiceShortLabel('ta', 'fastest', false), 'விரைவு');
   assert.equal(formatLocalizedDuration('ta', balanced.durationMinutes), `${balanced.durationMinutes} நிமி`);
+  assert.equal(formatLocalizedDuration('en', 45), '45 min');
+  assert.equal(formatLocalizedDuration('en', 60), '1hr');
+  assert.equal(formatLocalizedDuration('en', 61), '1hr 1min');
+  assert.equal(formatLocalizedDuration('en', 90), '1hr 30mins');
+  assert.equal(formatLocalizedDuration('en', 120), '2hr');
+  assert.equal(formatLocalizedDuration('en', 4649), '77hr 29mins');
+  assert.equal(formatLocalizedDuration('ta', 90), '1 மணி 30 நிமி');
+  assert.equal(formatLocalizedDuration('ta', 120), '2 மணி');
   assert.equal(getLocalizedLightingLabel('ta', 'well_documented'), 'நல்ல தெருவிளக்கு வசதி');
   assert.ok(getLocalizedAccessibilityInfo('ta', balanced.accessibility, true).label.length > 0);
   const taCounts = getLocalizedSupportCountsLine('ta', balanced.supportCounts);

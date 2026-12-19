@@ -9,7 +9,9 @@ import {
   computeBearingDegrees,
   evaluateLiveWalkGuidance,
   extractGroundedMapsSources,
+  extractLatLngFromMapUrl,
   formatVoiceTurnInstruction,
+  isGoogleMapsExternalUrl,
   isSafeHttpUri,
   parseGuardianTrackParam,
   sanitizePhoneForWhatsApp,
@@ -112,6 +114,18 @@ test('evaluateLiveWalkGuidance detects off-route, arrival, and prolonged stop th
 
 test('extractGroundedMapsSources sanitizes unsafe URIs, deduplicates places, and collects review snippets', () => {
   assert.equal(isSafeHttpUri('https://maps.google.com/?cid=123'), true);
+  assert.equal(isGoogleMapsExternalUrl('https://maps.google.com/?cid=123'), true);
+  assert.equal(isGoogleMapsExternalUrl('https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=13.01,80.22'), true);
+  assert.equal(isGoogleMapsExternalUrl('https://maps.app.goo.gl/abc'), true);
+  assert.equal(isGoogleMapsExternalUrl('https://www.openstreetmap.org/?mlat=13.01&mlon=80.22#map=17/13.01/80.22'), false);
+  assert.deepEqual(
+    extractLatLngFromMapUrl('https://www.openstreetmap.org/?mlat=13.01234&mlon=80.22345#map=17/13.01234/80.22345'),
+    { lat: 13.01234, lng: 80.22345 },
+  );
+  assert.deepEqual(
+    extractLatLngFromMapUrl('https://www.google.com/maps/@13.0091,80.2130,17z'),
+    { lat: 13.0091, lng: 80.213 },
+  );
   assert.equal(isSafeHttpUri('javascript:alert(1)'), false);
   assert.equal(isSafeHttpUri('data:text/html,hi'), false);
   assert.equal(isSafeHttpUri(''), false);

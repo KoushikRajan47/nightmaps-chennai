@@ -15,7 +15,19 @@ function formatDist(metres: string, lang: Lang): string {
 }
 
 export function formatLocalizedDuration(lang: Lang, minutes: number): string {
-  return lang === 'ta' ? `${minutes} நிமி` : `${minutes} min`;
+  const total = Math.max(0, Math.round(Number.isFinite(minutes) ? minutes : 0));
+  if (total < 60) {
+    return lang === 'ta' ? `${total} நிமி` : `${total} min`;
+  }
+  const hours = Math.floor(total / 60);
+  const rem = total % 60;
+  if (lang === 'ta') {
+    return rem > 0 ? `${hours} மணி ${rem} நிமி` : `${hours} மணி`;
+  }
+  if (rem === 0) {
+    return `${hours}hr`;
+  }
+  return `${hours}hr ${rem}${rem === 1 ? 'min' : 'mins'}`;
 }
 
 export function getLocalizedOfflineLabel(lang: Lang): string {
@@ -129,19 +141,19 @@ export function getLocalizedWhyRecommended(
   const acc = getLocalizedAccessibilityInfo('ta', route.accessibility, route.stepFreeFriendly);
 
   if (route.choiceKey === 'fastest') {
-    bullets.push(`மிகக் குறைந்த நடை நேரம் (${route.durationMinutes} நிமி, ${distText}).`);
+    bullets.push(`மிகக் குறைந்த நடை நேரம் (${formatLocalizedDuration('ta', route.durationMinutes)}, ${distText}).`);
   } else if (route.choiceKey === 'better_lit') {
     bullets.push(`தெருவிளக்கு பதிவுசெய்யப்பட்ட சாலைகளுக்கு முன்னுரிமை (${litText} விளக்கு வசதி).`);
     if (route.extraMinutesVsFastest > 0) {
-      bullets.push(`மிக விரைவான வழியை விட ${route.extraMinutesVsFastest} நிமி கூடுதல்.`);
+      bullets.push(`மிக விரைவான வழியை விட ${formatLocalizedDuration('ta', route.extraMinutesVsFastest)} கூடுதல்.`);
     } else {
       bullets.push('விரைவான நடை நேரத்துடன் சிறந்த வெளிச்ச வசதி.');
     }
   } else {
     bullets.push(
       preferStepFree
-        ? `படியற்ற அணுகல் (${acc.label}), நடை நேரம் (${route.durationMinutes} நிமி) மற்றும் அருகிலுள்ள உதவிகளுக்கு முன்னுரிமை.`
-        : `நடை நேரம் (${route.durationMinutes} நிமி), படியற்ற நடைபாதை மற்றும் அருகிலுள்ள உதவிகளை சமநிலைப்படுத்துகிறது.`,
+        ? `படியற்ற அணுகல் (${acc.label}), நடை நேரம் (${formatLocalizedDuration('ta', route.durationMinutes)}) மற்றும் அருகிலுள்ள உதவிகளுக்கு முன்னுரிமை.`
+        : `நடை நேரம் (${formatLocalizedDuration('ta', route.durationMinutes)}), படியற்ற நடைபாதை மற்றும் அருகிலுள்ள உதவிகளை சமநிலைப்படுத்துகிறது.`,
     );
   }
 

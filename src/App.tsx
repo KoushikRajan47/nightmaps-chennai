@@ -55,6 +55,7 @@ import {
 } from './lib/commuterApi';
 import {
   checkIsModerator,
+  formatFirebaseAuthError,
   formatUserFacingError,
   isBootstrappedModerator,
   signInWithGoogle,
@@ -674,12 +675,13 @@ export default function App() {
     setDestination(origin);
   };
 
-  const handleGoogleSignIn = async () => {
+  const handleGoogleSignIn = async (): Promise<{ ok: boolean; error?: string }> => {
     setAuthBusy(true);
     try {
       await signInWithGoogle();
-    } catch {
-      // User dismissed popup
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, error: formatFirebaseAuthError(err) };
     } finally {
       setAuthBusy(false);
     }
@@ -970,6 +972,28 @@ export default function App() {
     setAskMapsPlaceContext(ctx);
     setAskMapsOpen(true);
   }, []);
+
+  const handleFocusMapPosition = useCallback((target: { name: string; position: LatLng }) => {
+    setMapCenter(target.position);
+    setActiveTab('explore');
+    setSelectedPlace({
+      id: `inapp-${target.position.lat.toFixed(5)}-${target.position.lng.toFixed(5)}`,
+      name: target.name,
+      subtitle: `${target.position.lat.toFixed(5)}, ${target.position.lng.toFixed(5)}`,
+      address: 'Focused on Nightmaps default map',
+      category: 'landmark',
+      lat: target.position.lat,
+      lng: target.position.lng,
+      provenance: {
+        source: 'Nightmaps Default In-App Map',
+        lastVerifiedUtc: new Date().toISOString(),
+        reliability: 'estimated',
+      },
+    });
+    if (isDesktop) {
+      setDesktopPanelOpen(true);
+    }
+  }, [isDesktop]);
 
   const handleSelectStreetViewStep = useCallback(
     (stepIdx: number) => {
@@ -1278,6 +1302,7 @@ export default function App() {
                   onRemoveSavedPlace={handleDeleteSavedPlace}
                   onAskPlace={handleOpenAskMapsPlace}
                   onOpenStreetView={(target) => setStreetViewTarget(target)}
+                  onFocusOnMap={handleFocusMapPosition}
                 />
               ) : nearbyCategory ? (
                 <NearbyPlacesDrawer
@@ -1328,6 +1353,7 @@ export default function App() {
                   googleMapsActive={useGoogleMaps}
                   onOpenAskMaps={handleOpenAskMapsGlobal}
                   onOpenStreetView={(target) => setStreetViewTarget(target)}
+                  onFocusOnMap={handleFocusMapPosition}
                 />
               )
             ) : (
@@ -1714,6 +1740,7 @@ export default function App() {
                     onRemoveSavedPlace={handleDeleteSavedPlace}
                     onAskPlace={handleOpenAskMapsPlace}
                     onOpenStreetView={(target) => setStreetViewTarget(target)}
+                    onFocusOnMap={handleFocusMapPosition}
                   />
                 </div>
               ) : nearbyCategory ? (
@@ -1753,6 +1780,7 @@ export default function App() {
                     setActiveTab('journeys');
                   }}
                   onOpenStreetView={(target) => setStreetViewTarget(target)}
+                  onFocusOnMap={handleFocusMapPosition}
                 />
               ) : null}
             </>
@@ -1867,9 +1895,14 @@ export default function App() {
       <AskMapsDrawer
         open={askMapsOpen}
         lang={lang}
+        user={user}
+        authBusy={authBusy}
         referencePosition={userGps ?? mapCenter}
         referenceLabel={destination.label}
         placeContext={askMapsPlaceContext}
+        onSignInGoogle={handleGoogleSignIn}
+        onSignOut={handleSignOut}
+        onFocusMapPosition={handleFocusMapPosition}
         onClose={() => setAskMapsOpen(false)}
       />
 
@@ -1880,6 +1913,7 @@ export default function App() {
         googleMapsActive={useGoogleMaps}
         routeSteps={activeRoute?.steps ?? []}
         onSelectStepIndex={handleSelectStreetViewStep}
+        onShowOnAppMap={(position, title) => handleFocusMapPosition({ name: title, position })}
         onClose={() => setStreetViewTarget(null)}
       />
 

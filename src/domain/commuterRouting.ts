@@ -226,6 +226,15 @@ function formatDistanceHuman(metresStr: string): string {
   return `${d.toDecimalPlaces(0, Decimal.ROUND_HALF_EVEN).toFixed(0)} m`;
 }
 
+function formatDurationHuman(minutes: number): string {
+  const total = Math.max(0, Math.round(Number.isFinite(minutes) ? minutes : 0));
+  if (total < 60) return `${total} min`;
+  const hours = Math.floor(total / 60);
+  const rem = total % 60;
+  if (rem === 0) return `${hours}hr`;
+  return `${hours}hr ${rem}${rem === 1 ? 'min' : 'mins'}`;
+}
+
 function classifyLighting(
   totalMetresStr: string,
   documentedLitStr: string,
@@ -376,21 +385,21 @@ function buildRecommendation(
   const whyRecommended: string[] = [];
 
   if (choiceKey === 'fastest') {
-    whyRecommended.push(`Shortest walking time (${durationMinutes} min, ${formatDistanceHuman(candidate.distanceMetres)}).`);
+    whyRecommended.push(`Shortest walking time (${formatDurationHuman(durationMinutes)}, ${formatDistanceHuman(candidate.distanceMetres)}).`);
   } else if (choiceKey === 'better_lit') {
     whyRecommended.push(
       `Prioritises streets with documented lighting (${formatDistanceHuman(candidate.documentedLitMetres)} marked lit).`,
     );
     if (extraMinutesVsFastest > 0) {
-      whyRecommended.push(`Adds ${extraMinutesVsFastest} min compared with the fastest walk.`);
+      whyRecommended.push(`Adds ${formatDurationHuman(extraMinutesVsFastest)} compared with the fastest walk.`);
     } else {
       whyRecommended.push('Matches the fastest walking time with better lighting coverage.');
     }
   } else {
     whyRecommended.push(
       preferStepFree
-        ? `Prioritises step-free accessibility (${accessibility.label}) alongside walking time (${durationMinutes} min) and nearby assistance.`
-        : `Balances walking time (${durationMinutes} min), step-free footpath continuity, and nearby assistance.`,
+        ? `Prioritises step-free accessibility (${accessibility.label}) alongside walking time (${formatDurationHuman(durationMinutes)}) and nearby assistance.`
+        : `Balances walking time (${formatDurationHuman(durationMinutes)}), step-free footpath continuity, and nearby assistance.`,
     );
   }
 

@@ -12,6 +12,7 @@ import {
   Radio,
   ShieldAlert,
 } from 'lucide-react';
+import { formatLocalizedDuration } from '../i18n/routeLocalization';
 import {
   subscribeGuardianSession,
   type GuardianSessionDoc,
@@ -375,7 +376,7 @@ export const GuardianTrackerView: React.FC<GuardianTrackerViewProps> = ({
                   <div className="text-[15px] font-bold tabular-nums mt-0.5">
                     {session.status === 'arrived_safe'
                       ? 'Arrived'
-                      : `${session.etaMinutes} min · ${formatDist(session.remainingMetres)}`}
+                      : `${formatLocalizedDuration('en', session.etaMinutes)} · ${formatDist(session.remainingMetres)}`}
                   </div>
                 </div>
                 <div className="rounded-xl bg-[#F2F5F7] dark:bg-[#282A2D] p-3">

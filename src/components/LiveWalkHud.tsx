@@ -34,6 +34,7 @@ import {
 } from '../domain/liveWalkGuidance';
 import { matchVoiceEmergencyCommand } from '../domain/safety';
 import type { LatLng } from '../domain/types';
+import { formatLocalizedDuration } from '../i18n/routeLocalization';
 import type { Lang } from '../i18n/translations';
 import { copyTextWithFallback } from '../lib/clipboard';
 import { commuterApi } from '../lib/commuterApi';
@@ -679,8 +680,8 @@ export const LiveWalkHud: React.FC<LiveWalkHudProps> = ({
     const fallbackPinUrl = `https://www.openstreetmap.org/?mlat=${livePos.lat.toFixed(6)}&mlon=${livePos.lng.toFixed(6)}#map=17/${livePos.lat.toFixed(6)}/${livePos.lng.toFixed(6)}`;
     const shareUrl = guardianTrackingUrl ?? fallbackPinUrl;
     const text = guardianTrackingUrl
-      ? `Track my live walk from ${origin.label} to ${destination.label} (~${guidance.remainingMinutes} min left) on Nightmaps Chennai: ${shareUrl}`
-      : `I'm walking from ${origin.label} to ${destination.label} (~${guidance.remainingMinutes} min left) on Nightmaps Chennai. Current GPS pin: ${shareUrl}`;
+      ? `Track my live walk from ${origin.label} to ${destination.label} (~${formatLocalizedDuration(lang, guidance.remainingMinutes)} left) on Nightmaps Chennai: ${shareUrl}`
+      : `I'm walking from ${origin.label} to ${destination.label} (~${formatLocalizedDuration(lang, guidance.remainingMinutes)} left) on Nightmaps Chennai. Current GPS pin: ${shareUrl}`;
 
     if (typeof navigator !== 'undefined' && navigator.share) {
       try {
@@ -781,7 +782,7 @@ export const LiveWalkHud: React.FC<LiveWalkHudProps> = ({
               <span>{formatDist(guidance.distanceToStepEndMetres)} to turn</span>
               <span>·</span>
               <span>
-                {guidance.remainingMinutes} min ({formatDist(guidance.remainingDistanceMetres)}) left
+                {formatLocalizedDuration(lang, guidance.remainingMinutes)} ({formatDist(guidance.remainingDistanceMetres)}) left
               </span>
             </div>
           </div>

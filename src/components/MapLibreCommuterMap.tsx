@@ -378,6 +378,14 @@ export const MapLibreCommuterMap: React.FC<MapLibreCommuterMapProps> = ({
       );
     }
 
+    if (selectedPlace && !nearbyPlaces.some((p) => p.id === selectedPlace.id)) {
+      pushMarker(
+        { lat: selectedPlace.lat, lng: selectedPlace.lng },
+        makeDotMarker('#007B83', 16, selectedPlace.name),
+        selectedPlace.name,
+      );
+    }
+
     if (showReports) {
       for (const rep of verifiedReports) {
         pushMarker(
@@ -394,6 +402,7 @@ export const MapLibreCommuterMap: React.FC<MapLibreCommuterMapProps> = ({
     userGps,
     infrastructure,
     nearbyPlaces,
+    selectedPlace,
     verifiedReports,
     showPolice,
     showHospitals,
