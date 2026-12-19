@@ -1,0 +1,12 @@
+node_modules/
+dist/
+dev-dist/
+.aistudio/
+.env
+.env.*
+!.env.example
+.nightwalk_data/
+*.log
+npm-debug.log*
+.DS_Store
+Thumbs.db
