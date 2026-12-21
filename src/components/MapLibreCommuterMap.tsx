@@ -83,6 +83,7 @@ export const MapLibreCommuterMap: React.FC<MapLibreCommuterMapProps> = ({
   showSearchAreaButton = false,
   onSearchThisArea,
   hasActivePlaceFocus = false,
+  activeWalkTarget = null,
   onFallbackToLeaflet,
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -90,7 +91,13 @@ export const MapLibreCommuterMap: React.FC<MapLibreCommuterMapProps> = ({
   const mapRef = useRef<maplibregl.Map | null>(null);
   const markersRef = useRef<maplibregl.Marker[]>([]);
   const lastGpsFocusSeqRef = useRef(0);
+  const lastWalkFocusSeqRef = useRef(0);
   const lastFittedSigRef = useRef('');
+  const styleLoadedRef = useRef(false);
+  const routesRef = useRef(routes);
+  routesRef.current = routes;
+  const selectedChoiceRef = useRef(selectedChoice);
+  selectedChoiceRef.current = selectedChoice;
   const onSelectChoiceRef = useRef(onSelectChoice);
   onSelectChoiceRef.current = onSelectChoice;
   const onInspectPlaceRef = useRef(onInspectPlace);
@@ -244,10 +251,22 @@ export const MapLibreCommuterMap: React.FC<MapLibreCommuterMapProps> = ({
 
     map.addControl(new maplibregl.NavigationControl({ showCompass: true }), 'bottom-right');
     map.on('load', () => {
+      styleLoadedRef.current = true;
       setStyleReadySeq((n) => n + 1);
     });
     map.on('style.load', () => {
+      styleLoadedRef.current = true;
       setStyleReadySeq((n) => n + 1);
+    });
+    map.on('styledata', () => {
+      // Ensure route layers always survive style switches and initial raster tile loads
+      if (styleLoadedRef.current && !map.getSource('nightmaps-routes') && routesRef.current.length > 0) {
+        try {
+          syncRouteLayers(map, routesRef.current, selectedChoiceRef.current);
+        } catch {
+          // Will retry on style.load
+        }
+      }
     });
     map.on('zoomend', () => {
       setCurrentZoom(Number(map.getZoom().toFixed(2)));
@@ -284,6 +303,7 @@ export const MapLibreCommuterMap: React.FC<MapLibreCommuterMapProps> = ({
     }
     if (lastStyleSigRef.current === sig) return;
     lastStyleSigRef.current = sig;
+    styleLoadedRef.current = false;
     const cfg = resolveVectorMapConfig({
       pmtilesUrl: PMTILES_URL,
       baseType,
@@ -298,8 +318,12 @@ export const MapLibreCommuterMap: React.FC<MapLibreCommuterMapProps> = ({
   // Sync routes & camera fit
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || !map.isStyleLoaded()) return;
-    syncRouteLayers(map, routes, selectedChoice);
+    if (!map || !styleLoadedRef.current) return;
+    try {
+      syncRouteLayers(map, routes, selectedChoice);
+    } catch {
+      return;
+    }
 
     const active = routes.find((r) => r.choiceKey === selectedChoice) ?? routes[0];
     if (!active || active.geometry.length < 2 || hasActivePlaceFocus) return;
@@ -309,7 +333,11 @@ export const MapLibreCommuterMap: React.FC<MapLibreCommuterMapProps> = ({
 
     const bounds = new maplibregl.LngLatBounds();
     active.geometry.forEach((p) => bounds.extend([p.lng, p.lat]));
-    map.fitBounds(bounds, { padding: 56, maxZoom: 16, duration: 400 });
+    map.fitBounds(bounds, {
+      padding: { top: 110, bottom: 90, left: 60, right: 60 },
+      maxZoom: 16,
+      duration: 450,
+    });
   }, [routes, selectedChoice, styleReadySeq, hasActivePlaceFocus, syncRouteLayers]);
 
   // Sync markers (DOM textContent/title only — zero HTML interpolation)
@@ -386,6 +414,14 @@ export const MapLibreCommuterMap: React.FC<MapLibreCommuterMapProps> = ({
       );
     }
 
+    if (activeWalkTarget) {
+      pushMarker(
+        activeWalkTarget.position,
+        makeDotMarker('#F9AB00', 18, activeWalkTarget.label, '#1F1F1F'),
+        activeWalkTarget.label,
+      );
+    }
+
     if (showReports) {
       for (const rep of verifiedReports) {
         pushMarker(
@@ -403,6 +439,7 @@ export const MapLibreCommuterMap: React.FC<MapLibreCommuterMapProps> = ({
     infrastructure,
     nearbyPlaces,
     selectedPlace,
+    activeWalkTarget,
     verifiedReports,
     showPolice,
     showHospitals,
@@ -423,6 +460,17 @@ export const MapLibreCommuterMap: React.FC<MapLibreCommuterMapProps> = ({
     lastGpsFocusSeqRef.current = gpsFocusSeq;
     map.flyTo({ center: [userGps.lng, userGps.lat], zoom: 16 });
   }, [userGps, gpsFocusSeq]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !activeWalkTarget || activeWalkTarget.seq <= lastWalkFocusSeqRef.current) return;
+    lastWalkFocusSeqRef.current = activeWalkTarget.seq;
+    map.flyTo({
+      center: [activeWalkTarget.position.lng, activeWalkTarget.position.lat],
+      zoom: Math.max(map.getZoom(), 16.5),
+      duration: 450,
+    });
+  }, [activeWalkTarget]);
 
   const activeDetailsCount = countActiveMapDetails(details);
   const activeMode = resolveVectorMapConfig({ pmtilesUrl: PMTILES_URL, baseType, theme }).mode;
@@ -470,7 +518,7 @@ export const MapLibreCommuterMap: React.FC<MapLibreCommuterMapProps> = ({
           className="relative h-11 px-3 rounded-xl bg-white dark:bg-[#282A2D] hover:bg-[#F2F5F7] dark:hover:bg-[#35373B] text-[#1F1F1F] dark:text-[#E8EAED] gmap-shadow inline-flex items-center gap-1.5 text-xs font-semibold"
         >
           <Layers className="w-4 h-4 text-[#007B83] dark:text-[#56C8D0]" aria-hidden="true" />
-          <span>{t(lang, 'layersTitle')}</span>
+          <span>{t(lang, 'layersButton')}</span>
           {activeDetailsCount > 0 && (
             <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-[#007B83] text-white text-[10px] font-bold inline-flex items-center justify-center">
               {activeDetailsCount}
@@ -522,8 +570,8 @@ export const MapLibreCommuterMap: React.FC<MapLibreCommuterMapProps> = ({
           type="button"
           onClick={onRequestGps}
           disabled={gpsBusy}
-          aria-label={t(lang, 'myLocation')}
-          title={t(lang, 'myLocation')}
+          aria-label={t(lang, 'useMyLocation')}
+          title={t(lang, 'useMyLocation')}
           className="w-9 h-9 rounded-full bg-white dark:bg-[#282A2D] hover:bg-[#F2F5F7] dark:hover:bg-[#35373B] text-[#1A73E8] gmap-shadow flex items-center justify-center disabled:opacity-60"
         >
           <Crosshair className="w-4 h-4" aria-hidden="true" />

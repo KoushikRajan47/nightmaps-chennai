@@ -255,6 +255,11 @@ export default function App() {
   const [askMapsPlaceContext, setAskMapsPlaceContext] = useState<AskMapsPlaceContext | null>(null);
   const [streetViewTarget, setStreetViewTarget] = useState<StreetViewTarget | null>(null);
   const [liveWalkHudActive, setLiveWalkHudActive] = useState(false);
+  const [activeWalkTarget, setActiveWalkTarget] = useState<{
+    position: LatLng;
+    label: string;
+    seq: number;
+  } | null>(null);
 
   const useGoogleMaps = Boolean(GOOGLE_MAPS_API_KEY) && !gmpQuotaExceeded && !preferOfflineOsm;
 
@@ -973,9 +978,23 @@ export default function App() {
     setAskMapsOpen(true);
   }, []);
 
+  const handleFocusWalkStep = useCallback((position: LatLng, label: string) => {
+    setMapCenter(position);
+    setActiveWalkTarget((prev) => ({ position, label, seq: (prev?.seq ?? 0) + 1 }));
+  }, []);
+
   const handleFocusMapPosition = useCallback((target: { name: string; position: LatLng }) => {
     setMapCenter(target.position);
     setActiveTab('explore');
+    // During Live Walk, focus the turn/spot directly on the map without overwriting the sidebar with a fake Landmark card
+    if (liveWalkHudActive) {
+      setActiveWalkTarget((prev) => ({
+        position: target.position,
+        label: target.name,
+        seq: (prev?.seq ?? 0) + 1,
+      }));
+      return;
+    }
     setSelectedPlace({
       id: `inapp-${target.position.lat.toFixed(5)}-${target.position.lng.toFixed(5)}`,
       name: target.name,
@@ -993,7 +1012,7 @@ export default function App() {
     if (isDesktop) {
       setDesktopPanelOpen(true);
     }
-  }, [isDesktop]);
+  }, [isDesktop, liveWalkHudActive]);
 
   const handleSelectStreetViewStep = useCallback(
     (stepIdx: number) => {
@@ -1018,8 +1037,22 @@ export default function App() {
 
   const handleLaunchLiveWalk = useCallback((route: CommuterRouteRecommendation) => {
     setSelectedChoice(route.choiceKey);
+    setSelectedPlace(null);
+    setNearbyCategory(null);
+    setNearbyAnchor(null);
     setLiveWalkHudActive(true);
     setActiveTab('explore');
+    const firstStepPos =
+      route.steps[0]?.startLocation ??
+      resolveStepCoordinate(route.steps, 0, route.geometry) ??
+      route.geometry[0];
+    if (firstStepPos) {
+      setActiveWalkTarget((prev) => ({
+        position: firstStepPos,
+        label: route.steps[0]?.instruction || 'Start walking',
+        seq: (prev?.seq ?? 0) + 1,
+      }));
+    }
   }, []);
 
   const handleRerouteFromCurrentPos = useCallback((pos: LatLng) => {
@@ -1444,7 +1477,7 @@ export default function App() {
                 userGpsAccuracyMetres={userGpsAccuracy}
                 gpsFocusSeq={gpsFocusSeq}
                 gpsNotice={gpsNotice}
-                routes={routes}
+                routes={enrichedOsmRoutes}
                 selectedChoice={selectedChoice}
                 onSelectChoice={setSelectedChoice}
                 infrastructure={infrastructure}
@@ -1467,7 +1500,8 @@ export default function App() {
                     haversineMetres(mapCenter, nearbyAnchor).toNumber() > 350,
                 )}
                 onSearchThisArea={() => setNearbyAnchor(mapCenter)}
-                hasActivePlaceFocus={Boolean(selectedPlace)}
+                hasActivePlaceFocus={Boolean(selectedPlace) || liveWalkHudActive}
+                activeWalkTarget={activeWalkTarget}
                 onFallbackToLeaflet={() => setMapLibreFallbackToLeaflet(true)}
               />
             </Suspense>
@@ -1482,7 +1516,7 @@ export default function App() {
               userGpsAccuracyMetres={userGpsAccuracy}
               gpsFocusSeq={gpsFocusSeq}
               gpsNotice={gpsNotice}
-              routes={routes}
+              routes={enrichedOsmRoutes}
               selectedChoice={selectedChoice}
               onSelectChoice={setSelectedChoice}
               infrastructure={infrastructure}
@@ -1505,7 +1539,8 @@ export default function App() {
                   haversineMetres(mapCenter, nearbyAnchor).toNumber() > 350,
               )}
               onSearchThisArea={() => setNearbyAnchor(mapCenter)}
-              hasActivePlaceFocus={Boolean(selectedPlace)}
+              hasActivePlaceFocus={Boolean(selectedPlace) || liveWalkHudActive}
+              activeWalkTarget={activeWalkTarget}
             />
           )}
 
@@ -1523,14 +1558,19 @@ export default function App() {
               onUpdateUserGps={setUserGps}
               onRerouteFromCurrentPos={handleRerouteFromCurrentPos}
               onOpenStreetView={(target) => setStreetViewTarget(target)}
+              onFocusStep={handleFocusWalkStep}
               onOpenSos={() => setSosOpen(true)}
               onArrivedSafe={() => {
                 setLiveWalkHudActive(false);
+                setActiveWalkTarget(null);
                 setJourneysSubTab('live');
                 setActiveTab('journeys');
                 setDesktopPanelOpen(true);
               }}
-              onStopHud={() => setLiveWalkHudActive(false)}
+              onStopHud={() => {
+                setLiveWalkHudActive(false);
+                setActiveWalkTarget(null);
+              }}
             />
           )}
 

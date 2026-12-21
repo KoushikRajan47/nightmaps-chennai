@@ -2,13 +2,20 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { User } from 'firebase/auth';
 import {
   AlertTriangle,
+  ArrowUp,
   BellRing,
   CheckCircle2,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
+  ChevronUp,
   Compass,
+  CornerUpLeft,
+  CornerUpRight,
   Eye,
+  Flag,
   Link2,
+  List,
   MessageSquare,
   Mic,
   MicOff,
@@ -16,6 +23,7 @@ import {
   PhoneCall,
   Radio,
   RefreshCw,
+  RotateCcw,
   Share2,
   Volume2,
   VolumeX,
@@ -70,9 +78,30 @@ interface LiveWalkHudProps {
   onUpdateUserGps: (pos: LatLng) => void;
   onRerouteFromCurrentPos: (pos: LatLng) => void;
   onOpenStreetView: (target: StreetViewTarget) => void;
+  onFocusStep?: (position: LatLng, label: string) => void;
   onOpenSos: () => void;
   onArrivedSafe: () => void;
   onStopHud: () => void;
+}
+
+function renderManeuverIcon(instruction: string, hasArrived: boolean, className = 'w-5 h-5') {
+  if (hasArrived || /\barrive\b/i.test(instruction)) {
+    return <Flag className={className} aria-hidden="true" />;
+  }
+  const lower = instruction.toLowerCase();
+  if (lower.includes('u-turn') || lower.includes('uturn') || lower.includes('roundabout')) {
+    return <RotateCcw className={className} aria-hidden="true" />;
+  }
+  if (lower.includes('left')) {
+    return <CornerUpLeft className={className} aria-hidden="true" />;
+  }
+  if (lower.includes('right')) {
+    return <CornerUpRight className={className} aria-hidden="true" />;
+  }
+  if (lower.includes('continue') || lower.includes('straight') || lower.includes('head')) {
+    return <ArrowUp className={className} aria-hidden="true" />;
+  }
+  return <Navigation className={className} aria-hidden="true" />;
 }
 
 function formatDist(metres: string): string {
@@ -127,12 +156,14 @@ export const LiveWalkHud: React.FC<LiveWalkHudProps> = ({
   onUpdateUserGps,
   onRerouteFromCurrentPos,
   onOpenStreetView,
+  onFocusStep,
   onOpenSos,
   onArrivedSafe,
   onStopHud,
 }) => {
   const [livePos, setLivePos] = useState<LatLng>(userGps ?? origin.position);
   const [manualStepIndex, setManualStepIndex] = useState<number>(0);
+  const [showStepsList, setShowStepsList] = useState<boolean>(false);
   const [stationarySeconds, setStationarySeconds] = useState<number>(0);
   const [gpsStatus, setGpsStatus] = useState<'tracking' | 'fallback'>('tracking');
   const [shareCopied, setShareCopied] = useState(false);
@@ -156,6 +187,7 @@ export const LiveWalkHud: React.FC<LiveWalkHudProps> = ({
   const [serverSmsNote, setServerSmsNote] = useState<string | null>(null);
 
   const lastMovePosRef = useRef<LatLng>(userGps ?? origin.position);
+  const hasStartedMovingRef = useRef<boolean>(false);
   const recentGpsTrailRef = useRef<LatLng[]>(userGps ? [userGps] : [origin.position]);
   const lastMoveAtRef = useRef<number>(Date.now());
   const watchIdRef = useRef<number | null>(null);
@@ -248,6 +280,9 @@ export const LiveWalkHud: React.FC<LiveWalkHudProps> = ({
         const dLat = Math.abs(next.lat - lastMovePosRef.current.lat);
         const dLng = Math.abs(next.lng - lastMovePosRef.current.lng);
         if (dLat > 0.00014 || dLng > 0.00014) {
+          if (dLat > 0.00027 || dLng > 0.00027) {
+            hasStartedMovingRef.current = true;
+          }
           lastMovePosRef.current = next;
           lastMoveAtRef.current = Date.now();
           setStationarySeconds(0);
@@ -392,9 +427,12 @@ export const LiveWalkHud: React.FC<LiveWalkHudProps> = ({
     [],
   );
 
-  // Trigger check-in automatically on prolonged 4+ min stationary stop
+  // Trigger check-in automatically on prolonged 4+ min stationary stop ONLY after real walking starts
+  // (avoids alarming stationary desktop/preview users who just opened directions before walking)
   useEffect(() => {
     if (
+      gpsStatus === 'tracking' &&
+      hasStartedMovingRef.current &&
       guidance.isProlongedStop &&
       !guidance.hasArrived &&
       !checkInReason &&
@@ -402,7 +440,7 @@ export const LiveWalkHud: React.FC<LiveWalkHudProps> = ({
     ) {
       launchCheckInCountdown('prolonged_stop');
     }
-  }, [guidance.isProlongedStop, guidance.hasArrived, checkInReason, launchCheckInCountdown]);
+  }, [gpsStatus, guidance.isProlongedStop, guidance.hasArrived, checkInReason, launchCheckInCountdown]);
 
   // Hands-Free Voice SOS Phrase Detection (Web Speech Recognition -> matchVoiceEmergencyCommand)
   useEffect(() => {
@@ -721,6 +759,16 @@ export const LiveWalkHud: React.FC<LiveWalkHudProps> = ({
     setStationarySeconds(0);
   };
 
+  const handleSelectStep = (idx: number) => {
+    const clamped = Math.max(0, Math.min(totalSteps - 1, idx));
+    setManualStepIndex(clamped);
+    const step = route.steps[clamped];
+    const pos = resolveStepCoordinate(route.steps, clamped, route.geometry);
+    if (pos && onFocusStep && step) {
+      onFocusStep(pos, `Step ${clamped + 1}: ${step.instruction}`);
+    }
+  };
+
   const handleManualReroute = () => {
     lastRerouteAtRef.current = Date.now();
     setReroutingNotice('Recalculating fresh walking route from your current position...');
@@ -769,11 +817,15 @@ export const LiveWalkHud: React.FC<LiveWalkHudProps> = ({
 
         {/* Active Maneuver */}
         <div className="flex items-start gap-3">
-          <div className="w-10 h-10 rounded-xl bg-[#007B83] flex items-center justify-center shrink-0 mt-0.5 shadow-inner">
-            <Navigation className="w-5 h-5 text-white" aria-hidden="true" />
+          <div className="w-11 h-11 rounded-xl bg-[#007B83] flex items-center justify-center shrink-0 mt-0.5 shadow-inner">
+            {renderManeuverIcon(
+              activeStep?.instruction || '',
+              guidance.hasArrived,
+              'w-6 h-6 text-white',
+            )}
           </div>
           <div className="min-w-0 flex-1">
-            <div className="text-[15px] font-bold leading-snug">
+            <div className="text-[15.5px] font-bold leading-snug">
               {guidance.hasArrived
                 ? `Arrived near ${destination.label}`
                 : activeStep?.instruction || `Head toward ${destination.label}`}
@@ -894,8 +946,23 @@ export const LiveWalkHud: React.FC<LiveWalkHudProps> = ({
             <div className="flex items-center gap-1 shrink-0">
               <button
                 type="button"
+                onClick={() => setShowStepsList((prev) => !prev)}
+                aria-expanded={showStepsList}
+                data-testid="hud-steps-toggle-btn"
+                className="h-7 px-2.5 rounded-full bg-white/12 hover:bg-white/20 text-[11px] font-semibold inline-flex items-center gap-1"
+              >
+                <List className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>Steps ({totalSteps})</span>
+                {showStepsList ? (
+                  <ChevronUp className="w-3 h-3" aria-hidden="true" />
+                ) : (
+                  <ChevronDown className="w-3 h-3" aria-hidden="true" />
+                )}
+              </button>
+              <button
+                type="button"
                 disabled={guidance.activeStepIndex <= 0}
-                onClick={() => setManualStepIndex(Math.max(0, guidance.activeStepIndex - 1))}
+                onClick={() => handleSelectStep(guidance.activeStepIndex - 1)}
                 aria-label="Previous walking step"
                 className="w-7 h-7 rounded-full bg-white/10 hover:bg-white/20 disabled:opacity-35 flex items-center justify-center"
               >
@@ -904,9 +971,7 @@ export const LiveWalkHud: React.FC<LiveWalkHudProps> = ({
               <button
                 type="button"
                 disabled={guidance.activeStepIndex >= totalSteps - 1}
-                onClick={() =>
-                  setManualStepIndex(Math.min(totalSteps - 1, guidance.activeStepIndex + 1))
-                }
+                onClick={() => handleSelectStep(guidance.activeStepIndex + 1)}
                 aria-label="Next walking step"
                 className="w-7 h-7 rounded-full bg-white/10 hover:bg-white/20 disabled:opacity-35 flex items-center justify-center"
               >
@@ -915,6 +980,45 @@ export const LiveWalkHud: React.FC<LiveWalkHudProps> = ({
             </div>
           )}
         </div>
+
+        {/* Expandable Google Maps-Style Full Turn-by-Turn Steps List */}
+        {showStepsList && totalSteps > 0 && (
+          <ol
+            data-testid="hud-steps-list"
+            className="max-h-48 overflow-y-auto rounded-xl bg-black/20 divide-y divide-white/10 px-2 py-1"
+          >
+            {route.steps.map((step, idx) => {
+              const isCurrent = idx === guidance.activeStepIndex;
+              return (
+                <li key={idx}>
+                  <button
+                    type="button"
+                    onClick={() => handleSelectStep(idx)}
+                    className={`w-full py-2 px-1.5 flex items-start gap-2.5 text-left rounded-lg transition-colors ${
+                      isCurrent ? 'bg-white/15 text-white' : 'text-white/80 hover:bg-white/10'
+                    }`}
+                  >
+                    <span className="mt-0.5 shrink-0 text-[#8CE0E5]">
+                      {renderManeuverIcon(step.instruction, idx === totalSteps - 1, 'w-4 h-4')}
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <div className="text-[12px] font-medium leading-snug">
+                        {idx + 1}. {step.instruction}
+                      </div>
+                      <div className="text-[10.5px] text-[#C8ECF0] tabular-nums flex flex-wrap items-center gap-1.5">
+                        <span>{formatDist(step.distanceMetres)}</span>
+                        {step.litStatus === 'documented_lit' && <span>· Lit</span>}
+                        {step.barrierWarning && (
+                          <span className="text-[#FDD663]">· {step.barrierWarning}</span>
+                        )}
+                      </div>
+                    </div>
+                  </button>
+                </li>
+              );
+            })}
+          </ol>
+        )}
       </div>
 
       {/* Auto-Rerouting / Off-Route Banner */}

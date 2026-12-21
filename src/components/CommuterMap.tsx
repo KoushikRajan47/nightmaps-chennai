@@ -56,6 +56,7 @@ export interface CommuterMapProps {
   showSearchAreaButton?: boolean;
   onSearchThisArea?: () => void;
   hasActivePlaceFocus?: boolean;
+  activeWalkTarget?: { position: LatLng; label: string; seq: number } | null;
 }
 
 const LAYER_STORAGE_KEY = 'nightmaps_map_layers_v1';

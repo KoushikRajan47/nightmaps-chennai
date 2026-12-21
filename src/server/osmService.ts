@@ -476,8 +476,19 @@ function enrichCandidate(
           ),
           litStatus,
           ...(barrierWarning ? { barrierWarning } : {}),
+          ...(stepPoint ? { startLocation: stepPoint } : {}),
         });
       }
+    }
+  }
+
+  // Backfill each step's real endLocation from the next step's maneuver location (or final route point)
+  for (let i = 0; i < steps.length; i += 1) {
+    const nextStart = steps[i + 1]?.startLocation;
+    if (nextStart) {
+      steps[i].endLocation = nextStart;
+    } else if (geometry.length > 0) {
+      steps[i].endLocation = geometry[geometry.length - 1];
     }
   }
 
