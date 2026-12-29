@@ -54,3 +54,30 @@ Checklist for deploying **Chennai NightWalk** outside AI Studio onto a productio
    - To move to your own Firebase project, update `firebase-applet-config.json` and deploy `firestore.rules` (including `/guardianSessions/{token}`).
 5. **Serve over HTTPS:**
    - Real browser GPS tracking (`My Location` / `Live Walk HUD`), Eyes-Free Voice SOS microphone detection (`SpeechRecognition`), Screen Wake Lock, and PWA installation require HTTPS on non-`localhost` origins.
+
+## 5. Scalable City-Wide Firestore Catalog Migration
+
+To serve Chennai-wide safety places, stops, routes, and Suburban Rail pathways from **Firebase Firestore** (with ~1.6 km grid-tiled `transit_tiles/{tileKey}` docs + in-memory server TTL cache) instead of keeping large static datasets solely in SQLite:
+
+1. **Validate tile buckets & doc sizes locally (zero writes):**
+   ```powershell
+   npm run firestore:dry-run
+   ```
+2. **Deploy updated rules, composite indexes & `guardianSessions.expiresAt` TTL override:**
+   ```powershell
+   npx firebase-tools login
+   npx firebase-tools deploy --only firestore
+   ```
+3. **Seed Firestore (requires local service account JSON — never commit or paste keys):**
+   ```powershell
+   $env:GOOGLE_APPLICATION_CREDENTIALS = "C:\path\to\firebase-service-account.json"
+   npm run firestore:seed
+   ```
+4. **Enable Firestore catalog reads on the server (with automatic local fallback):**
+   - Set `USE_FIRESTORE_CATALOG=true` (and optional `FIRESTORE_CATALOG_TTL_MS=900000`).
+   - Verify `/api/v1/health` reports `"catalogSource": "firestore_with_fallback"` and `"cachedSafetyPlaces" > 0` after calling `/api/v1/infrastructure`.
+   - `/api/v1/transit/gtfs-stops?q=Guindy&lat=13.0091&lng=80.2131` queries nearby Firestore tiles (`1–9` reads cached in memory) and falls back cleanly to SQLite if unseeded or unreachable.
+5. **Harden admin access before public launch:**
+   - Add your moderator Firebase Auth UID to `admins/{uid}` in Firestore Console, then remove the fallback email check (`iambruce0012@gmail.com`) in `firestore.rules`.
+   - Enable **Firebase App Check** to protect client Firestore quota from scraping.
+   - To move off the AI Studio project (`gen-lang-client-0525939163`), update `firebase-applet-config.json` (plus `firebase.json` database ID and optional `FIREBASE_PROJECT_ID` / `FIRESTORE_DATABASE_ID` env vars) and re-run steps 2–4.

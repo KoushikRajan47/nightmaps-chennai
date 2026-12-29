@@ -42,6 +42,12 @@ import {
 } from './src/server/mapOverlays.ts';
 import { buildHazardExclusionPolygons } from './src/domain/geofence.ts';
 import { verifyFirebaseIdToken, type FirebaseVerifiedUser } from './src/server/firebaseAuth.ts';
+import {
+  getCatalogStatus,
+  isFirestoreCatalogEnabled,
+  loadSafetyPlacesFromFirestore,
+  searchTransitStopsInFirestoreTiles,
+} from './src/server/firestoreCatalog.ts';
 import { dispatchAutomatedSosSms } from './src/server/sosNotifier.ts';
 import { PilotStore, StoreError } from './src/server/store.ts';
 import { computeValhallaPedestrianRoutes, snapGpsTrackToRoads } from './src/server/valhallaService.ts';
@@ -511,13 +517,50 @@ async function startServer() {
     }
     gtfsV2.handlerPathways(req, res);
   });
-  app.get('/api/v1/transit/gtfs-stops', proxyRateLimit, (req: Request, res: Response) => {
+  app.get('/api/v1/transit/gtfs-stops', proxyRateLimit, asyncHandler(async (req: Request, res: Response) => {
+    if (isFirestoreCatalogEnabled() && req.query.lat !== undefined && req.query.lng !== undefined) {
+      const q = String(req.query.q ?? '').trim();
+      const feed = String(req.query.feed ?? '').trim().toLowerCase();
+      const lat = Number(req.query.lat);
+      const lng = Number(req.query.lng);
+      const limit = Math.min(Math.max(Number(req.query.limit ?? 20) || 20, 1), 50);
+      const validFeeds = new Set(['', 'mtc', 'cmrl', 'suburban']);
+      if (
+        q.length >= 2 &&
+        q.length <= 80 &&
+        validFeeds.has(feed) &&
+        Number.isFinite(lat) &&
+        Number.isFinite(lng) &&
+        lat >= -90 &&
+        lat <= 90 &&
+        lng >= -180 &&
+        lng <= 180
+      ) {
+        const fsResult = await searchTransitStopsInFirestoreTiles({
+          center: { lat, lng },
+          queryText: q,
+          feed,
+          limit,
+        });
+        if (fsResult) {
+          res.setHeader('Cache-Control', 'no-store');
+          res.json({
+            source: 'firestore_tiles',
+            tilesRead: fsResult.tilesRead,
+            metadata: gtfsV2?.meta ?? null,
+            hasMore: fsResult.hasMore,
+            stops: fsResult.stops,
+          });
+          return;
+        }
+      }
+    }
     if (!gtfsV2) {
       res.status(503).json({ error: 'GTFS v2 stops directory unavailable' });
       return;
     }
     gtfsV2.handlerStops(req, res);
-  });
+  }));
 
   const transitVerifiedDate = directory?.meta?.retrieved
     ? `${directory.meta.retrieved}T00:00:00Z`
@@ -547,7 +590,7 @@ async function startServer() {
     return res.json({ weather });
   }));
 
-  app.get('/api/v1/infrastructure', (req: TracedRequest, res: Response) => {
+  app.get('/api/v1/infrastructure', asyncHandler(async (req: TracedRequest, res: Response) => {
     const hasLat = req.query.lat !== undefined;
     const hasLng = req.query.lng !== undefined;
     const lat = hasLat ? Number(req.query.lat) : 13.0111;
@@ -558,7 +601,18 @@ async function startServer() {
     const category = typeof req.query.category === 'string' ? req.query.category.trim() : '';
     const refPos = { lat, lng };
 
-    const items = CHENNAI_VERIFIED_INFRASTRUCTURE.filter((p) => !category || p.category === category)
+    let source: 'firestore' | 'local_verified' = 'local_verified';
+    let infraList = CHENNAI_VERIFIED_INFRASTRUCTURE;
+    if (isFirestoreCatalogEnabled()) {
+      const fromFs = await loadSafetyPlacesFromFirestore('infrastructure');
+      if (fromFs && fromFs.length > 0) {
+        infraList = fromFs.map((r) => r.payload as (typeof CHENNAI_VERIFIED_INFRASTRUCTURE)[number]);
+        source = 'firestore';
+      }
+    }
+
+    const items = infraList
+      .filter((p) => !category || p.category === category)
       .map((p) => ({
         ...p,
         distanceMetres: haversineMetres(refPos, p.position).toDecimalPlaces(0, Decimal.ROUND_HALF_EVEN).toFixed(0),
@@ -566,8 +620,8 @@ async function startServer() {
       .sort((a, b) => Number(a.distanceMetres) - Number(b.distanceMetres));
 
     res.setHeader('Cache-Control', 'no-store');
-    return res.json({ items });
-  });
+    return res.json({ source, items });
+  }));
 
   app.get('/api/v1/nearby', proxyRateLimit, asyncHandler(async (req: TracedRequest, res: Response) => {
     const lat = Number(req.query.lat ?? 13.0111);
@@ -890,6 +944,8 @@ async function startServer() {
     res.json({
       status: 'ok',
       storageMode: STATELESS_MODE ? 'stateless_memory' : 'local_disk',
+      catalogSource: isFirestoreCatalogEnabled() ? 'firestore_with_fallback' : 'local_sqlite',
+      firestoreCatalog: getCatalogStatus(),
       valhallaConfigured: Boolean(process.env.VALHALLA_URL?.trim()),
       paidApiAuthRequired: REQUIRE_AUTH_FOR_PAID_APIS,
       smsGatewayConfigured: Boolean(

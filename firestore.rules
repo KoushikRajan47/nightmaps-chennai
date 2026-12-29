@@ -21,6 +21,7 @@ service cloud.firestore {
     }
 
     function isAdmin() {
+      // Production note: seed your moderator UID into `admins/{uid}` and remove this fallback email before wide launch.
       return isVerifiedUser() && (
         request.auth.token.email == 'iambruce0012@gmail.com' ||
         exists(/databases/$(database)/documents/admins/$(request.auth.uid))
@@ -402,6 +403,31 @@ service cloud.firestore {
         && incoming().createdAt == request.time;
       allow update: if false;
       allow delete: if isAdmin() && isValidId(ratingId);
+    }
+
+    // --- Public Read-Only Chennai City-Wide Reference Catalog (written via Admin SDK seed script only) ---
+    match /safety_places/{placeId} {
+      allow get: if isValidId(placeId);
+      allow list: if request.query.limit != null && request.query.limit <= 200;
+      allow write: if false;
+    }
+
+    match /transit_tiles/{tileKey} {
+      allow get: if isValidId(tileKey);
+      allow list: if request.query.limit != null && request.query.limit <= 30;
+      allow write: if false;
+    }
+
+    match /transit_routes/{bucketId} {
+      allow get: if isValidId(bucketId);
+      allow list: if request.query.limit != null && request.query.limit <= 50;
+      allow write: if false;
+    }
+
+    match /transit_meta/{docId} {
+      allow get: if isValidId(docId);
+      allow list: if false;
+      allow write: if false;
     }
   }
 }
